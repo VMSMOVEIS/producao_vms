@@ -1,0 +1,124 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Default Deny Catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- PHASE 3: GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- PHASE 4: ENTITY VALIDATIONS ---
+
+    function isValidMaterial(data) {
+      return data.keys().hasAll(['name', 'sku', 'unit', 'currentStock', 'minStock', 'unitPrice']) && data.keys().size() == 6 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.sku is string && data.sku.size() > 0 && data.sku.size() <= 50 &&
+             data.unit is string && data.unit.size() <= 10 &&
+             data.currentStock is number &&
+             data.minStock is number &&
+             data.unitPrice is number;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'sku', 'currentStock', 'bom', 'steps', 'unitPrice']) && data.keys().size() == 6 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.sku is string && data.sku.size() > 0 && data.sku.size() <= 50 &&
+             data.currentStock is number &&
+             data.unitPrice is number &&
+             data.bom is list && (data.bom.size() == 0 || (data.bom[0].materialId is string && data.bom[0].quantity is number)) &&
+             data.steps is list && (data.steps.size() == 0 || data.steps[0] is string);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['customerName', 'status', 'items', 'createdAt']) && data.keys().size() == 4 &&
+             data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 100 &&
+             data.status in ['pending', 'processing', 'shipped', 'delivered', 'cancelled'] &&
+             data.items is list && data.items.size() > 0 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidProductionOrder(data) {
+      return data.keys().hasAll(['productId', 'productName', 'quantity', 'status', 'currentStep', 'steps', 'createdAt']) && (data.keys().size() >= 7 && data.keys().size() <= 10) &&
+             data.productId is string &&
+             data.productName is string &&
+             data.quantity is number &&
+             data.status in ['scheduled', 'in_progress', 'quality_check', 'completed', 'cancelled'] &&
+             data.currentStep is number &&
+             data.steps is list &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidStockTransaction(data) {
+      return data.keys().hasAll(['entityId', 'entityType', 'type', 'quantity', 'timestamp', 'note']) && data.keys().size() == 6 &&
+             data.entityId is string &&
+             data.entityType in ['material', 'product'] &&
+             data.type in ['in', 'out', 'adjustment'] &&
+             data.quantity is number &&
+             data.timestamp is timestamp;
+    }
+
+    // --- COLLECTIONS ---
+
+    match /materials/{materialId} {
+      allow read: if isSignedIn();
+      allow create: if isEmailVerified() && isValidId(materialId) && isValidMaterial(incoming());
+      allow update: if isEmailVerified() && isValidMaterial(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'minStock', 'name', 'unit', 'unitPrice'])
+      );
+    }
+
+    match /products/{productId} {
+      allow read: if isSignedIn();
+      allow create: if isEmailVerified() && isValidId(productId) && isValidProduct(incoming());
+      allow update: if isEmailVerified() && isValidProduct(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'name', 'bom', 'steps', 'unitPrice'])
+      );
+    }
+
+    match /orders/{orderId} {
+      allow read: if isSignedIn();
+      allow create: if isEmailVerified() && isValidId(orderId) && isValidOrder(incoming());
+      allow update: if isEmailVerified() && isValidOrder(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+      );
+    }
+
+    match /production_orders/{poId} {
+      allow read: if isSignedIn();
+      allow create: if isEmailVerified() && isValidId(poId) && isValidProductionOrder(incoming());
+      allow update: if isEmailVerified() && isValidProductionOrder(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentStep', 'completedAt'])
+      );
+    }
+
+    match /stock_transactions/{txId} {
+      allow read: if isSignedIn();
+      allow create: if isEmailVerified() && isValidId(txId) && isValidStockTransaction(incoming());
+    }
+
+    match /test/connection {
+      allow read: if true;
+    }
+  }
+}

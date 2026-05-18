@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "RawMaterial": {
+      "title": "Raw Material",
+      "description": "Materials used in the production process.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "sku": { "type": "string" },
+        "unit": { "type": "string" },
+        "currentStock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "unitPrice": { "type": "number", "description": "Cost per unit of material" }
+      },
+      "required": ["name", "sku", "unit", "currentStock"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Finished goods produced by the company.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "sku": { "type": "string" },
+        "unitPrice": { "type": "number", "description": "Selling price or calculated value per unit" },
+        "bom": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "materialId": { "type": "string" },
+              "quantity": { "type": "number" }
+            }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "currentStock": { "type": "number" }
+      },
+      "required": ["name", "sku", "currentStock"]
+    },
+    "Order": {
+      "title": "Sales Order",
+      "description": "Incoming customer orders.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productId": { "type": "string" },
+              "quantity": { "type": "number" }
+            }
+          }
+        },
+        "status": { "type": "string", "enum": ["pending", "processing", "shipped", "delivered", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerName", "items", "status", "createdAt"]
+    },
+    "ProductionOrder": {
+      "title": "Production Order",
+      "description": "Orders for the factory floor.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "productId": { "type": "string" },
+        "quantity": { "type": "number" },
+        "status": { "type": "string", "enum": ["scheduled", "in_progress", "quality_check", "completed", "cancelled"] },
+        "currentStep": { "type": "number" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "quantity", "status"]
+    },
+    "StockTransaction": {
+      "title": "Stock Transaction",
+      "description": "Records of stock movements.",
+      "type": "object",
+      "properties": {
+        "entityId": { "type": "string" },
+        "entityType": { "type": "string", "enum": ["material", "product"] },
+        "type": { "type": "string", "enum": ["in", "out", "adjustment"] },
+        "quantity": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "note": { "type": "string" }
+      },
+      "required": ["entityId", "entityType", "type", "quantity", "timestamp"]
+    }
+  },
+  "firestore": {
+    "materials": { "schema": "RawMaterial", "description": "Raw materials inventory" },
+    "products": { "schema": "Product", "description": "Finished goods catalog" },
+    "orders": { "schema": "Order", "description": "Customer sales orders" },
+    "production_orders": { "schema": "ProductionOrder", "description": "Active production floor orders" },
+    "stock_transactions": { "schema": "StockTransaction", "description": "Stock movement history" }
+  }
+}
